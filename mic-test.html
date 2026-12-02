@@ -1,0 +1,42 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>בדיקת מיקרופון</title>
+<style>body{margin:0;padding:16px;font:16px/1.5 -apple-system,system-ui,Arial,sans-serif;background:#f4ece1;color:#222}
+h1{font-size:1.2rem;margin:0 0 8px}button{display:block;width:100%;font:700 1rem inherit;padding:14px;margin:8px 0;border-radius:12px;border:0;background:#1f4d3a;color:#fff}
+button.sec{background:#fff;color:#1f4d3a;border:2px solid #1f4d3a}input{width:100%;box-sizing:border-box;font:1.1rem inherit;padding:12px;border-radius:10px;border:2px solid #1f4d3a}
+#log{white-space:pre-wrap;direction:ltr;text-align:left;font:12px/1.45 ui-monospace,Menlo,monospace;background:#fff;border-radius:10px;padding:10px;margin-top:10px;min-height:120px}</style></head><body>
+<h1>בדיקת מיקרופון</h1>
+<p>לחץ על כל כפתור לפי הסדר, אמור "בית", ושלח צילום מסך של הכל.</p>
+<button id="b1">1. זיהוי דיבור (פעם אחת)</button>
+<button id="b2" class="sec">2. הקראה, ואז זיהוי דיבור</button>
+<button id="b3" class="sec">3. זיהוי רציף (continuous)</button>
+<p>4. הכתבה של המקלדת: לחץ על השדה, ואז על 🎤 במקלדת, ואמור "בית":</p>
+<input id="kb" placeholder="לחץ כאן ואז 🎤">
+<div id="log"></div>
+<script>
+const L=document.getElementById("log"),t0=Date.now();
+const log=m=>{L.textContent+=((Date.now()-t0)/1000).toFixed(1)+"s "+m+"\n";};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+log("UA: "+navigator.userAgent);
+log("secure="+isSecureContext+" standalone(home screen)="+!!navigator.standalone+" SR="+(SR?(window.SpeechRecognition?"SpeechRecognition":"webkitSpeechRecognition"):"none")+" tts="+!!window.speechSynthesis);
+try{const he=speechSynthesis.getVoices().filter(v=>/^(he|iw)/i.test(v.lang)).map(v=>v.name);log("hebrew voices: "+(he.join(", ")||"(none yet)"));}catch(e){}
+if(navigator.permissions&&navigator.permissions.query)navigator.permissions.query({name:"microphone"}).then(q=>log("mic permission: "+q.state)).catch(e=>log("mic permission query: "+e.name));
+function run(tag,continuous){
+  if(!SR){log(tag+" no SpeechRecognition in this browser");return;}
+  let r;try{r=new SR();}catch(e){log(tag+" new SR failed: "+e.name);return;}
+  r.lang="he-IL";r.continuous=continuous;r.interimResults=true;r.maxAlternatives=1;
+  ["start","audiostart","soundstart","speechstart","speechend","soundend","audioend","nomatch"].forEach(n=>r["on"+n]=()=>log(tag+" "+n));
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)log(tag+" result"+(e.results[i].isFinal?"[final]":"[interim]")+": "+e.results[i][0].transcript);};
+  r.onerror=e=>{log(tag+" ERROR: "+e.error+(e.message?" ("+e.message+")":""));
+    if(e.error==="service-not-allowed")log("   => iOS blocks speech recognition for Safari. Check: Settings > Privacy & Security > Speech Recognition > Safari ON; Siri ON; Screen Time > Content & Privacy > Speech Recognition / Siri & Dictation allowed.");};
+  r.onend=()=>{log(tag+" end");clearTimeout(w);};
+  const w=setTimeout(()=>{log(tag+" no end after 12s -> stuck, aborting");try{r.abort();}catch(e){}},12000);
+  try{r.start();log(tag+" start() called");}catch(e){log(tag+" start() threw: "+e.name+" "+e.message);}
+}
+document.getElementById("b1").onclick=()=>run("[1]",false);
+document.getElementById("b2").onclick=()=>{
+  if(!window.speechSynthesis){log("[2] no tts");return;}
+  const u=new SpeechSynthesisUtterance("שאלה לבדיקה. ענה עכשיו.");u.lang="he-IL";
+  u.onstart=()=>log("[2] tts start");u.onend=()=>{log("[2] tts end -> starting recognition");run("[2]",false);};u.onerror=e=>log("[2] tts error "+e.error);
+  speechSynthesis.cancel();speechSynthesis.speak(u);log("[2] speak() called");};
+document.getElementById("b3").onclick=()=>run("[3]",true);
+const kb=document.getElementById("kb");kb.addEventListener("input",()=>log("[4] keyboard text: "+kb.value));
+</script></body></html>
